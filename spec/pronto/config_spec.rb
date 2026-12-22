@@ -1,3 +1,5 @@
+require 'tmpdir'
+
 module Pronto
   describe Config do
     let(:config) { described_class.new(config_hash) }
@@ -145,6 +147,57 @@ module Pronto
         let(:config_hash) { ConfigFile::EMPTY }
 
         it { should == ConfigFile::DEFAULT_MESSAGE_FORMAT }
+      end
+    end
+
+    describe '#excluded_files' do
+      subject { config.excluded_files('all') }
+
+      let(:config_hash) { { 'all' => { 'exclude' => patterns } } }
+      let(:patterns) { [] }
+
+      around do |example|
+        Dir.mktmpdir do |dir|
+          Dir.chdir(dir) do
+            FileUtils.mkdir_p(%w[app .hidden/src])
+            FileUtils.touch(%w[app/main.js app/.eslintrc.js app/main.rb])
+            FileUtils.touch(%w[.hidden/main.js .hidden/src/.eslintrc.js])
+            example.run
+          end
+        end
+      end
+
+      def full_paths(*paths)
+        paths.map { |path| File.expand_path(path) }
+      end
+
+      context 'without patterns' do
+        it { should == [] }
+      end
+
+      context 'with a pattern for a hidden directory' do
+        let(:patterns) { ['.hidden/**/*'] }
+        it { should include(*full_paths('.hidden/main.js', '.hidden/src/.eslintrc.js')) }
+        it { should_not include(*full_paths('app/main.js')) }
+      end
+
+      context 'with a pattern matching any directory' do
+        let(:patterns) { ['**/*.js'] }
+        it do
+          should =~ full_paths('app/main.js', 'app/.eslintrc.js',
+                               '.hidden/main.js', '.hidden/src/.eslintrc.js')
+        end
+      end
+
+      context 'from env variable' do
+        before { stub_const('ENV', 'PRONTO_EXCLUDE' => 'app/*.js') }
+        it { should =~ full_paths('app/main.js', 'app/.eslintrc.js') }
+      end
+
+      context 'for a single runner' do
+        subject { config.excluded_files('eslint') }
+        let(:config_hash) { { 'eslint' => { 'exclude' => ['app/*.js'] } } }
+        it { should =~ full_paths('app/main.js', 'app/.eslintrc.js') }
       end
     end
 

@@ -46,7 +46,7 @@ module Pronto
         end
 
       Array(files)
-        .flat_map { |path| Dir[path.to_s] }
+        .flat_map { |path| Dir.glob(path.to_s, File::FNM_DOTMATCH) }
         .map { |path| File.expand_path(path) }
     end
 
